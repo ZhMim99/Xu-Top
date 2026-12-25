@@ -1,0 +1,13 @@
+# 非项目文件（本机遗留/嵌套仓库/安装包），不纳入版本管理
+.tools/
+Xu-One/
+Xu-One-v030/
+xu-upstream/
+ChatGPT Installer.exe
+onekey-windows.bat
+upgrade-windows.bat
+faketcp_linux.go
+faketcp_windows.go
+*.zip
+*.docx
+*.exe
