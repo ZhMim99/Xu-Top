@@ -101,3 +101,13 @@
 
 ### 给下一个会话的第一句话（可直接复制）
 本会话接续 `E:\ai\Xu-Top\HANDOFF.md` 末尾的「会话交接摘要（第 2 轮结束时）」：先完整读该文件与 `docs\HANDOFF-UDP.md`，并用 git log 核对两个仓库状态（代码仓 `E:\ai\Xu-Top\Xu-One` HEAD 应为 `7ca1c4d`）。当前按 TODO 顺序推进：先复测（proof.ovh 冷却后，或问我是否换测速源），再做 YouTube 4K 真实体感对比（UDP 10808 vs TCP 1081）。所有原约束继续有效。
+## 2026-12-25 第 3 轮：复测通过 + 双端更新至 7ca1c4d + 发现 debug 日志开销（YouTube 体验测试移交用户）
+
+- 复测（TODO 1，验收通过）：proof.ovh 429 已冷却，6 轮单流全部 200，速率 18.6 / 19.7 / 20.1 / 19.8 / 20.0 / 20.1 MB/s，稳态 ~20MB/s 恢复、无异常慢轮。
+- 环境修复：本机今晨 8:07 重启后 Hyper-V/WSL 预留 TCP 排除范围 1050-1149，导致 TCP 客户端 1081（及 1082）绑定失败（错误 10013，开机即现）。处理：`Restart-Service winnat` 释放预留（WSL 发行版均已停止，无影响），1081 恢复绑定并启动 XuOneClient2。**若重启后复发，同样方法处理；根治可考虑调整 TCP 动态端口范围或 WSL 保留（需用户决策）。**
+- 本地客户端更新：`C:\Program Files\XuOne-2\xu.exe` 由 12/24 旧构建换成 7ca1c4d 新构建（含解卡看门狗，md5 F8FA9EDE0FFB812D10BA2D0084D6C587）。旧件备份 `E:\ai\Xu-Top\backups\xu.exe.bak-20261225-round3`。该 exe 被 3 个 UDP 任务共享（XuOneUdpClient / -bre / -sglite），替换需先 End 全部三个任务再 Run。三个端口 10808/10809/10810 已验证监听。
+- 服务端核对：AWS `/usr/local/bin/xu` md5 与本地 7ca1c4d 构建一致（edfca732cf2a18e10ab66c9484b3f964），xu.service active。
+- 重要发现：`XU_AUTO_DEBUG=1` 有明显吞吐开销——开调试期间 UDP 稳态从 ~19.5-20 掉到 ~13.5MB/s（约 -30%），关调试并重启后立即恢复（19.6 / 19.4）。A/B 同时段 TCP 1081 对照 ~18MB/s 排除源站波动。**结论：收集 unstuck 日志（TODO 2）与公平的性能/体感测试不能兼得；日常与体验测试应保持 debug 关闭。** 当前已 unset 并复原。
+- YouTube 4K 体感对比（TODO 3）：用户决定亲自实测，本会话不做浏览器自动化。双端已就绪：UDP 10808（新客户端）与 TCP 1081（已修复启动）均可用，FlClash 7890 在跑。
+- 备选 4K 测试视频（经隧道搜得，标题含 4K，运行时未逐一验证 2160p）：aqK/Big Buck Bunny 类搜索结果 videoId 如 `aqK...`（见会话记录），用户可自选常用 4K 源。
+- 本轮无代码改动；`THIRD_PARTY_NOTICES.md` 无变化。
