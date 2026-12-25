@@ -8,7 +8,7 @@
 - 迁移任务基线：`docs/HANDOFF-UDP.md`（全文，内容同 Xu-One `docs/HANDOFF-UDP.md` @ `a97e41d`）。
 - 建立本流水文件与 `THIRD_PARTY_NOTICES.md`；复制 Xu-One 的 AGPL-3.0 `LICENSE`。
 - `.gitignore` 排除了本机遗留文件与嵌套仓库（`Xu-One/`、`xu-upstream/`、`.tools/`、安装包、zip/docx/exe 等），这些不入库。
-- 代码改动仍在 `E:\ai\Xu-one\Xu-One`（分支 `port-kcp-over-tcp`）进行；本项目只做任务文档与记录。
+- 代码改动在 `E:\ai\Xu-Top\Xu-One`（分支 `port-kcp-over-tcp`）进行（原记录为 `E:\ai\Xu-one\Xu-One`，该旧副本现为只读基线，勿改）；本项目只做任务文档与记录。
 - 当前状态快照（继承自基线）：
   - 已做：autoCC cwnd 上限 1MiB、udpfec watchdog、FEC socket 4MiB、quic-go Stream.Close 泄漏修复、parity 2%、自研 `cc: rate`（固定+自适应）、RTT 判据 2×minRTT、`XU_AUTO_DEBUG` 诊断。
   - 未解决：① 高码率（≥~26–30MB/s pacing）~10s 假死（疑似线路限速/丢包 + CC 卡死）；② 每新连接 ~2s 爬坡（源站 TCP 慢启动，非隧道问题）；③ TCP 稳态 25–30MB/s，UDP 被 30MB/s 上限卡住。
@@ -57,3 +57,47 @@
   2. 线上观察 `xu rate[unstuck]` 实际触发记录（可临时开 XU_AUTO_DEBUG 收集）；
   3. YouTube 4K 真实体感若仍不及 TCP：对比 bps 上限 26/28/30 或 `transport: quic` 对照组；
   4. AWS 实例 ENA 突发额度仍是硬墙（第 1 轮结论），不建议长期持续 ≥30MB/s。
+
+## 2026-12-25 会话交接摘要（第 2 轮结束时）
+
+### 任务目标与总体进度
+- 目标：改进 Xu-One 的 UDP 链路（xu），追上/超过 TCP 主链路；最终验收只看 YouTube 4K 真实体感，测速只是参考（任务全文见 `docs/HANDOFF-UDP.md`）。
+- 总体进度：假死根因已定位（第 1 轮：AWS ENA 突发带宽额度耗尽，非线路/客户端/CC）；CC 解卡看门狗已实现并部署（第 2 轮，用户选方案 2）；16 轮压测无假死、看门狗无误触发。**YouTube 4K 真实体感对比尚未做，最终验收未闭环。**
+
+### 环境与路径
+- 任务/文档仓库：`E:\ai\Xu-Top`，分支 `main`，remote `github` = github.com/ZhMim99/Xu-Top（本摘要 commit 后以 `git log -1` 为准）。
+- 代码工作副本：`E:\ai\Xu-Top\Xu-One`，分支 `port-kcp-over-tcp`，HEAD `7ca1c4d`，remote `github` = github.com/ZhMim99/Xu-One（已推送 `main` 快进至 `7ca1c4d` + 同名分支）。旧副本 `E:\ai\Xu-one\Xu-One` 是只读基线，**不要改**。
+- 核心文件：`E:\ai\Xu-Top\Xu-One\xu\internal\transport\rate_cc.go`（自适应 CC + 解卡看门狗）。
+- 构建：Go 不在 PATH，用 `C:\Program Files\Go\bin\go.exe`；linux 构建需 `GOTOOLCHAIN=auto`、`GOPROXY=https://goproxy.cn,direct`、`CGO_ENABLED=0`、`GOOS=linux GOARCH=amd64`。
+- AWS 操作必须走 `& $env:TEMP\xu-ssh\ssh-go.ps1 -Cmd '<cmd>' -HostAlias aws`（直接 ssh 会超时）；服务端 `/usr/local/bin/xu` + `xu.service`（配置 `/etc/xu/server.yaml`，UDP 4433）；journal 时间戳是 UTC（本机 +8h）。
+- git push 用 `$env:GIT_ASKPASS="$env:TEMP\xu-ssh\askpass-gh.cmd"`（GCM 默认会弹窗卡死）；不打印 token。
+- 本地客户端任务 `XuOneUdpClient`（SOCKS 10808）运行中；FlClash（7890）必须保持运行。
+
+### 已完成
+1. 第 1 轮诊断（无代码改动）：假死根因 = AWS ENA 突发带宽额度耗尽。证据：服务器 tcpdump + 客户端网卡采样 + ENA 计数器（`bw_out_allowance_exceeded`/`pps_allowance_exceeded`）+ 156Mbps 跑量零增量对照。墙在 156–240Mbps 之间，属实例侧。详见本文件第 1 轮记录。
+2. 第 2 轮解卡看门狗：`xu/internal/transport/rate_cc.go` +61 行，Xu-One commit `7ca1c4d`（已推送 github main + 分支）。机制：持续发送且 inflight 顶满、>500ms 无新 ACK → 清 pacing 桶 + 放行 8 个 cwnd 外探测包；ACK 恢复即回正常，不改 bps。验证：已部署 AWS（md5 与本地构建一致）+ 16 轮 proof.ovh 100MB 单流压测——正常轮稳态 ~20MB/s（服务端 dbg 30MB/s 档、loss 0）；2 次轻微卡顿（srtt 仅 ~1s）由既有 AIMD 5–8s 自愈，看门狗无误触发；完整假死（历史 3/16 概率）本轮未复现，未捕获 unstuck 日志。
+3. 现场复原：`XU_AUTO_DEBUG` 已 unset 并重启 xu（服务 active、进程环境确认无该变量）；`THIRD_PARTY_NOTICES.md` 无新依赖、无变化；未动端口/防火墙/TCP 主链路/SGLite/Release。
+
+### 关键决策与约束
+- 已否决：补丁二「冻结钳制」——看门狗已覆盖完整冻结（ACK 完全断流）场景，轻微卡顿由 AIMD graceful 处理，不叠加双机制（理由见第 2 轮记录）。
+- 不能动：TCP 主链路（`internal/kco`、`xuone-*`）；破音生产机上其它服务；FlClash 保持运行；不打印任何 PSK/密码/token；改前先备份。
+- 动前必须问用户：改端口、防火墙、其它协议、SGLite、发 Release、换测速源、换 AWS 实例（有费用）。
+- bps 上限维持现状 26MB/s 规避策略（第 1 轮结论：持续 ≥30MB/s 必触发 ENA 额度耗尽）。
+
+### 未完成 TODO
+1. 复测/换源：等 proof.ovh 429 限流冷却后连跑 4–6 轮单流，或先问用户换大文件测速源。验收：稳态 ≥19MB/s 且无异常慢轮。
+2. 收集线上 `xu rate[unstuck]` 实际触发记录：临时 `systemctl set-environment XU_AUTO_DEBUG=1` + 重启 xu → 高码率时段观察 → `systemctl unset-environment` 复原。验收：抓到 ≥1 条 unstuck 日志（含触发前后 srtt/inflight 上下文），或确认约定时段内未触发。
+3. YouTube 4K 真实体感对比（最终验收）：分别经 UDP 10808 与 TCP 1081 播放 4K 视频，记录卡顿次数/码率稳定性/起播时间。验收：给出"UDP 追上/超过 TCP"的明确结论。
+4. 若体感不及 TCP：单变量对比 bps 上限 26/28/30MB/s，或 `transport: quic` 对照组（注意 30MB/s 会触发 ENA 墙，仅短时）。验收：产出是否上调上限的数据结论。
+5. 挂起项（被 ENA 额度硬墙阻塞，需用户决策换实例后才做）：无丢包时把上限探到 33–37MB/s、FEC K/m 与 ack 频率调优、tcpdump 复抓完整假死现场。
+
+### 已知坑
+- proof.ovh.net：http 已 301，必须 `https://` + `curl -L`；连续 ~8–10 轮后源站 429 限流（经隧道正常回传，非链路问题），继续压测前先冷却或换源（换源须问用户）。
+- 存在两个 Xu-One 工作副本：统一用 `E:\ai\Xu-Top\Xu-One`（提交推送都在这）；`E:\ai\Xu-one\Xu-One` 是旧基线，不动。
+- AWS ENA 突发额度硬墙：持续 ~≥30MB/s（~240Mbps）会触发 8–10s 额度耗尽型限速；实例型号未确认（本机 IMDS 被禁，无法查）。
+- 直接 `ssh root@43.99.98.162` 超时，必须走 ssh-go.ps1 封装；`-Cmd` 里 `md5sum` 必须带文件参数（无参数会读 stdin 挂死会话）；嵌套引号小心。
+- go 不在 PATH（用完整路径 + GOTOOLCHAIN=auto）；git push 别用默认 GCM；journalctl 是 UTC。
+- 外层仓库有未跟踪的 `backups/`，属本机备份，刻意不入库。
+
+### 给下一个会话的第一句话（可直接复制）
+本会话接续 `E:\ai\Xu-Top\HANDOFF.md` 末尾的「会话交接摘要（第 2 轮结束时）」：先完整读该文件与 `docs\HANDOFF-UDP.md`，并用 git log 核对两个仓库状态（代码仓 `E:\ai\Xu-Top\Xu-One` HEAD 应为 `7ca1c4d`）。当前按 TODO 顺序推进：先复测（proof.ovh 冷却后，或问我是否换测速源），再做 YouTube 4K 真实体感对比（UDP 10808 vs TCP 1081）。所有原约束继续有效。
