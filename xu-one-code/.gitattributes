@@ -1,0 +1,8 @@
+# Shell scripts must stay LF (they run on Linux servers; raw downloads too)
+*.sh text eol=lf
+# Windows batch files must keep CRLF even in the repo blob,
+# because raw.githubusercontent.com serves the blob as-is and cmd.exe
+# misparses LF-only batch files.
+*.bat -text
+*.vbs -text
+*.ps1 text eol=crlf

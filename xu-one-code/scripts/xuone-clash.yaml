@@ -1,0 +1,32 @@
+# Xu-One local SOCKS5 node for FlClash / Mihomo / Clash.Meta.
+# The Windows installer generates an equivalent file (xu-one-clash.yaml) in the
+# install directory with the port taken from config.json. To use this copy:
+#   1. start xuone-client.exe (SOCKS5 on 127.0.0.1:1080)
+#   2. FlClash -> 配置 (Profiles) -> 添加/导入 -> 从本地文件导入 -> 选择本文件
+#   3. 启用配置，节点组 Proxy 选择 Xu-One；需要 TUN 时直接开启
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: info
+ipv6: true
+proxies:
+  - name: "Xu-One"
+    type: socks5
+    server: 127.0.0.1
+    port: 1080
+    udp: false
+proxy-groups:
+  - name: "Proxy"
+    type: select
+    proxies:
+      - "Xu-One"
+      - "DIRECT"
+rules:
+  - "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve"
+  - "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve"
+  - "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve"
+  - "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve"
+  - "IP-CIDR6,::1/128,DIRECT,no-resolve"
+  - "IP-CIDR6,fc00::/7,DIRECT,no-resolve"
+  - "IP-CIDR6,fe80::/10,DIRECT,no-resolve"
+  - "MATCH,Proxy"

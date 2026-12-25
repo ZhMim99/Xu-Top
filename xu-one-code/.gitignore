@@ -1,0 +1,22 @@
+# build output
+/dist/
+/bin/
+*.exe
+*.test
+*.out
+
+# local secrets / generated configs
+config.json
+*.crt
+*.key
+client-bundle.txt
+bundle.txt
+
+# editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# local tool scratch
+.tools/

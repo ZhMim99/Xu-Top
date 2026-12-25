@@ -1,0 +1,31 @@
+# Xu-One v0.6+ client config (ported kcp-over-tcp engine)
+# Copy to C:\Program Files\XuOne-2\kcp.yaml and use the same psk as the server.
+mode: client
+psk: "REPLACE_WITH_A_LONG_RANDOM_SHARED_SECRET"
+cipher: aes-128-gcm
+server_addr: "[::1]:4000"
+verify_checksum: true
+keepalive_interval: 20s
+session_timeout: 90s
+conn_num: 1
+stripe_conns: auto
+tls:
+  enabled: true
+  sni: "www.microsoft.com"
+  alpn: ["h2", "http/1.1"]
+  fingerprint: chrome
+kcp:
+  mode: brutal
+  mtu: 1350
+  sndwnd: 4096
+  rcvwnd: 4096
+  data_shards: 0
+  parity_shards: 0
+  auto_fec: false
+  bandwidth_mbps: 300
+  max_bandwidth_mbps: 300
+  auto_tune: true
+  brutal_max_loss: 0.50
+  brutal_burst_kb: 48
+socks5:
+  listen: "127.0.0.1:1081"

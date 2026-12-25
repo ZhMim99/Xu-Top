@@ -9,3 +9,9 @@ Xu-One **UDP 链路（xu）性能改进**专项项目。
 - 本仓库只存放任务文档/记录，不含代码与任何凭据。
 
 许可：与 Xu-One 一致，AGPL-3.0（见 `LICENSE`）。
+
+## 目录说明
+
+- `xu-one-code/`：Xu-One 项目完整代码快照（对应 github.com/ZhMim99/Xu-One @ 62f5bc3，分支 port-kcp-over-tcp；权威开发仓库仍是 Xu-One，本目录为发布快照）
+- `HANDOFF.md`：任务交接与轮次记录
+- `docs/HANDOFF-UDP.md`：UDP 链路性能任务基线与最终决策

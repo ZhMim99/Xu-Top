@@ -1,0 +1,140 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+          cache: true
+      - name: vet
+        run: go vet ./cmd/xuone-client ./cmd/xuone-server ./cmd/xuone-keygen ./internal/kcoapp
+      - name: unit tests (no root required)
+        run: go test ./internal/faketcp -run 'TestIPv4HeaderChecksumKnownVector|TestTCPChecksumVerifies|TestTCPSegmentRoundTrip|TestParseSegmentRejectsBadInput|TestSeqAfter' -count=1 && go test ./internal/tunnel -run 'TestBundleRoundTrip|TestRequestRoundTrip|TestTLSMutualPinning' -count=1
+      - name: build
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          set -eu
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          mkdir -p dist
+          for c in xuone-server xuone-keygen xuone-client; do
+            go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "dist/${c}-linux-${{ matrix.goarch }}" "./cmd/${c}"
+          done
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.goarch }}
+          path: dist/*
+
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+          cache: true
+      - name: build xuone-client.exe
+        env:
+          CGO_ENABLED: "0"
+          GOOS: windows
+          GOARCH: amd64
+        run: |
+          set -eu
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          mkdir -p dist/pkg
+          go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o dist/pkg/xuone-client.exe ./cmd/xuone-client
+      - name: fetch WinDivert 2.2.2 (LGPLv3, redistributed unmodified)
+        run: |
+          set -eu
+          curl -fsSL --retry 3 -o /tmp/windivert.zip https://www.reqrypt.org/download/WinDivert-2.2.2-A.zip
+          unzip -q /tmp/windivert.zip -d /tmp/windivert
+          cp /tmp/windivert/WinDivert-2.2.2-A/x64/WinDivert.dll dist/pkg/
+          cp /tmp/windivert/WinDivert-2.2.2-A/x64/WinDivert64.sys dist/pkg/
+          cp /tmp/windivert/WinDivert-2.2.2-A/LICENSE dist/pkg/LICENSE-WinDivert.txt
+      - name: package
+        run: |
+          set -eu
+          cp LICENSE dist/pkg/LICENSE
+          cp LICENSE-Xu-One-MIT dist/pkg/LICENSE-Xu-One-MIT
+          cp THIRD_PARTY_NOTICES.md dist/pkg/THIRD_PARTY_NOTICES.md
+          cp scripts/xuone-clash.yaml dist/pkg/xu-one-clash.yaml
+          cp scripts/README-client.txt dist/pkg/README-client.txt
+          cp scripts/install-client.ps1 dist/pkg/install-client.ps1
+          cp scripts/add-node.ps1 dist/pkg/add-node.ps1
+          cp scripts/onekey-windows.ps1 dist/pkg/onekey-windows.ps1
+          cp scripts/onekey-windows.bat dist/pkg/onekey-windows.bat
+          cp scripts/upgrade-windows.ps1 dist/pkg/upgrade-windows.ps1
+          cp scripts/upgrade-windows.bat dist/pkg/upgrade-windows.bat
+          cp scripts/bench-concurrent.ps1 dist/pkg/bench-concurrent.ps1
+          (cd dist/pkg && zip -q -r ../XuOne-client-windows-amd64.zip .)
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-amd64
+          path: dist/XuOne-client-windows-amd64.zip
+
+  publish:
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: collect assets
+        run: |
+          set -eu
+          mkdir -p release
+          find artifacts -type f -exec cp {} release/ \;
+          cp LICENSE LICENSE-Xu-One-MIT THIRD_PARTY_NOTICES.md release/
+          ls -l release
+      - name: prepare release notes
+        id: notes
+        run: |
+          set -eu
+          tag="${GITHUB_REF_NAME}"
+          src="docs/releases/${tag}.md"
+          if [ -f "$src" ]; then
+            prev=$(git tag --sort=-version:refname | grep -v "^${tag}$" | head -n1 || true)
+            {
+              cat "$src"
+              echo
+              if [ -n "$prev" ]; then
+                echo "**Full Changelog**: https://github.com/${GITHUB_REPOSITORY}/compare/${prev}...${tag}"
+              fi
+            } > /tmp/release-body.md
+            echo "body_path=/tmp/release-body.md" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: softprops/action-gh-release@v2
+        if: steps.notes.outputs.body_path != ''
+        with:
+          body_path: ${{ steps.notes.outputs.body_path }}
+          files: release/*
+          fail_on_unmatched_files: true
+      - uses: softprops/action-gh-release@v2
+        if: steps.notes.outputs.body_path == ''
+        with:
+          generate_release_notes: true
+          files: release/*
+          fail_on_unmatched_files: true
