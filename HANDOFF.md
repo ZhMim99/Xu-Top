@@ -130,3 +130,17 @@
 - 当前状态：服务器=基线 62f5bc3（md5 663d2930…），工作区干净；备份链 /usr/local/bin/xu.bak-5d27881-ab（A+B）、xu.bak-62f5bc3-base（基线）。
 - 遗留真问题：基线也 ~1/3 坏轮（4.9MB/s），且坏轮频率随时间上升（今天 6/6 好 → 1/3 → 更频繁），疑似累计性限流（ISP UDP QoS 或 ENA 额度）。坏轮对拖动体验的伤害大于 235 vs 301 的峰值差。
 - 下一步候选：① 开 XU_AUTO_DEBUG 抓一个坏轮的机理日志（是 stall/看门狗/被限速），对症修稳定性；② 接受现状（UDP 4K 体感已接近 TCP、掉帧更少）。
+
+## 2026-07-26 第 6 轮：rate@230 定速档落地双端（FEC 2% 已在 HEAD），实测 18-19MB/s ≈ TCP
+
+- 背景：另一会话报告"FEC parity 目标 0.5%→2% + down_mbps 230 定速，UDP 稳定 18-19MB/s 与 TCP 持平"。核实：commit `c569677` 实际**存在**于 Xu-One 仓库且是 HEAD `62f5bc3` 的祖先（此前一次核查误报不存在，可能是当时 fetch 滞后）；FEC 2% 改动已在基线二进制里（AWS md5 663d2930… 即 62f5bc3 构建）。缺的是**配置**：AWS `down_mbps` 与本机 `up_mbps` 都还是 0。
+- 操作：
+  - AWS：备份 `/etc/xu/server.yaml.bak-rate230` → `down_mbps: 0→230` → 重启 xu，active；确认无 XU_AUTO_DEBUG 残留。
+  - 本机：备份 `xu-client.yaml.bak-pre20` → `up_mbps: 0→20` → 重启 XuOneUdpClient，10808 正常监听。
+- 实测（proof.ovh 100MB，-L，debug 关）：
+  - UDP 10808：19.0 / 17.4 / 19.0 MB/s（三连，符合 18-19 档）；
+  - 同刻 TCP 1081：1 次 60s 超时（线路抽风，历史常见）/ 17.5 MB/s。
+- 结论：rate@230 + FEC 2% 与另一会话报告一致，双端已对齐，等用户亲自做 YouTube 4K 体感对比。
+- 遗留：① 服务端重启/重连后头 1-2 次下载偏慢（6-9MB/s 爬坡）——warm-up 探针方案备用，用户实测反馈后再决定；② 基线偶发坏轮（~1/3，疑似累计性限流）仍未解，稳定性诊断待 bad-round 复现时开 XU_AUTO_DEBUG 抓机理。
+- GitHub 凭证弹窗修复：两仓（Xu-One、Xu-Top）现均配置 `credential.helper = store --file=C:/Users/Administrator/.config/xuone-git-credentials`（优先于系统级 GCM manager），`push --dry-run` 双仓静默通过，不再弹选择框；Xu-One 分支补了 upstream 跟踪。
+- 本轮无代码改动；`THIRD_PARTY_NOTICES.md` 无变化。
