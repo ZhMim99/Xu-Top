@@ -172,3 +172,10 @@
 - 落定：`down_mbps: 250`，重启后三连验证 19.3 / 20.0 / 20.0。红线：≥260 必崩（ENA 额度墙，突发型实例硬限制）。
 - YouTube seek 峰值预期：250 档对应 ~25 万 Kb/s，比 230 档（~22 万）略升，但距 TCP 31 万仍有物理差距（见第 7 轮结论）。
 - 本轮无代码改动；`docs/HANDOFF-UDP.md` 配置与红线已同步；`THIRD_PARTY_NOTICES.md` 无变化。
+
+## 2026-07-26 第 10 轮：全量发布——项目代码快照入库 + GitHub Release v1.0.0（用户要求"全更新，包括 Releases"）
+
+- `xu-one-code/`：Xu-One @ `62f5bc3` 完整代码快照入库 Xu-Top（337 文件，97346 行；dist/二进制按 .gitignore 排除），README 增加目录说明；权威开发仓库仍是 github.com/ZhMim99/Xu-One。
+- Release：Xu-Top 仓库打 tag `v1.0.0` 并发布，附 4 个从 62f5bc3 全新构建的二进制（xu / xuone-client × windows / linux，MD5 见 release notes）。
+- 构建校验：xu-linux-amd64 MD5 318E691A…（与 AWS 在跑的 663d2930… 不同源——AWS 为更早一次构建，功能同源 62f5bc3；下次部署可用新构建对齐）。
+- 提交：Xu-Top `72b34e8`（快照）+ tag v1.0.0 已推送；本轮无代码改动。
