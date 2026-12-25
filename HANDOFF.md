@@ -120,3 +120,13 @@
 - 结论：① 抬 cap 到 36 会更深撞 AWS ENA 额度墙/线路 UDP 限制，pacing 越 aggressive  stall 循环越重，看门狗兜不住持续态；② "UDP 比 TCP 慢 22%"不能靠直接对齐 cap 解决；③ 当前已知良好配置 = 7ca1c4d 参数（cap 30、起步 8、up 1.15）。
 - 下一步候选（待用户选）：A) 临时开 XU_AUTO_DEBUG 重跑一次 A+B 抓崩溃机理日志（bps 曲线/unstuck 事件）再对症设计；B) 设计"突发容忍 pacer"（token bucket 允许短时超 cap，匹配 YouTube 阵发段下载而不持续超限）；C) 接受现状——UDP 4K 掉帧 0/2011 优于 TCP 1/1693，缓冲相当，体感已追平。
 - 注意：debug 日志开销 -30% 吞吐（第 3 轮结论），诊断轮数据不能当性能基线。
+
+## 2026-07-26 第 5 轮：burst 头room 实验失败——"抬高峰值速度"路线判死
+
+- 用户诉求：YouTube 拖动时要 TCP 那样的峰值速度（UDP 235 vs TCP 301Mbps）。
+- 实验 C（stash 未合并，`git stash` "burst-token-bucket-experiment"）：token bucket 容量 4ms→0.5s 突发头room（峰值可超 cap，稳态不变）。部署 md5 8c3210f3…。
+- 结果：3 轮 4.8 / 3.8 / 9.1 MB/s 全烂；同时刻服务器直连 proof.ovh 29.45MB/s 健康 → 问题在 UDP 隧道路径本身。回滚基线（md5 663d2930…）复测 4.9 / 19.6 / 20.1（2/3 好）。
+- 结论：本路径（家↔AWS UDP）惩罚激进 pacing，三次验证一致（A+B 全崩、burst 桶全崩、基线多数好）。**"把 UDP 峰值抬到 TCP 水平"在现有环境下走不通**；TCP 的 301Mbps 是线路对 TCP 的容忍度，UDP 一激进就被限。
+- 当前状态：服务器=基线 62f5bc3（md5 663d2930…），工作区干净；备份链 /usr/local/bin/xu.bak-5d27881-ab（A+B）、xu.bak-62f5bc3-base（基线）。
+- 遗留真问题：基线也 ~1/3 坏轮（4.9MB/s），且坏轮频率随时间上升（今天 6/6 好 → 1/3 → 更频繁），疑似累计性限流（ISP UDP QoS 或 ENA 额度）。坏轮对拖动体验的伤害大于 235 vs 301 的峰值差。
+- 下一步候选：① 开 XU_AUTO_DEBUG 抓一个坏轮的机理日志（是 stall/看门狗/被限速），对症修稳定性；② 接受现状（UDP 4K 体感已接近 TCP、掉帧更少）。
