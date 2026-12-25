@@ -30,8 +30,8 @@
 
 ## UDP 当前配置
 
-- 服务端 `cc: rate` + `down_mbps: 0` + `transport: auto`；
-- 客户端 `cc: rate` + `up_mbps: 0` + `transport: udpfec`；
+- 服务端 `cc: rate` + `down_mbps: 230`（定速档，2026-07-26 第6轮起；备份 server.yaml.bak-rate230 / .bak-rate230-r6）+ `transport: auto`；
+- 客户端 `cc: rate` + `up_mbps: 20`（第6轮起；备份 xu-client.yaml.bak-pre20）+ `transport: udpfec`；
 - `fecQUICConfig` 里 `InitialPacketSize=1400`（线上 1418）；
 - 流控 8MB/32MB/16MB/64MB；socket 缓冲 4MiB；
 - fecconn K=10、parity 目标 2%、FlushAfter 5ms、holdFor 30ms。
@@ -59,7 +59,13 @@
 2. **每新连接 ~2s 爬坡**：是服务端→源站 TCP 慢启动（TCP 链路一样），不是隧道问题。
 3. TCP brutal 300Mbps+auto_tune 稳态 25–30MB/s，UDP 被 30MB/s 上限（撞 1）卡住。
 
-## 建议下一步
+## 最终决策（2026-07-26 第 7 轮后）：接受现状
+
+- 用户实测 YouTube 4K seek 峰值：UDP ~218K Kbps（= down_mbps 230 天花板）vs TCP ~313K（brutal 300 + auto_tune 无盖）。
+- `down_mbps: 300` 试验三连全崩（3.5–4.3MB/s），与 A+B、burst 桶同签名：本机为突发型实例，UDP 持续 ≥~240Mbps 即撞 ENA 额度墙。**三次独立实验一致，此路物理不可达，换固定带宽实例是唯一解（有成本，未采用）。**
+- 用户决定：**接受现状**——UDP buffer health 25.6s > TCP 17.7s、掉帧 0/2132，流畅度不差，差距仅在 seek 瞬间峰值；重 4K 场景可走 TCP 1081。
+- 已知遗留（不阻塞）：① 坏轮 ~1/3（疑似累计性限流），坏轮时冷却 30–60s 可恢复；② 服务端重启后头 1–2 次下载爬坡偏慢（warm-up 探针方案备用）；③ 定速档如需再动：≥260 必崩，230 是当前实例的实用上限。
+## 建议下一步（历史存档，已被上方决策取代）
 
 - 抓 tcpdump 定位 5.1 是否真丢在路上/客户端没 ACK；
 - 给 CC 加 ">500ms 无新 ack 就硬重置 cwnd/PTO" 之类的解卡；

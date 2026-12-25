@@ -154,3 +154,10 @@
 - 体感备注：用户两张 nerds 截图里 UDP 的 buffer health 25.6s（vs TCP 17.7s）、掉帧 0/2132——缓冲和流畅度并不差，差距集中在 seek 瞬间峰值。
 - 现状：AWS = rate@230（active，健康），本机 = up_mbps 20 + udpfec，10808/1081 正常。
 - 本轮无代码改动；`THIRD_PARTY_NOTICES.md` 无变化。
+
+## 2026-07-26 第 8 轮：用户拍板"接受现状"——UDP 性能工作收尾归档
+
+- 决策：用户确认接受 UDP 现状（seek 峰值差距 = 实例 ENA 额度墙，换实例未采用；流畅度/缓冲 UDP 不劣于 TCP）。
+- 文档更新：`docs/HANDOFF-UDP.md` 同步到实际状态——服务端 `down_mbps: 230`、客户端 `up_mbps: 20`，新增"最终决策"段（含遗留清单：坏轮冷却恢复、重启爬坡、≥260 必崩的档位红线），原"建议下一步"改为历史存档。
+- 双端运行状态：AWS rate@230 active（备份链完整），本机 XuOneUdpClient 10808 正常，TCP 1081 正常，FlClash 7890 在跑。
+- 本轮无代码改动、无线上变更；`THIRD_PARTY_NOTICES.md` 无变化。
