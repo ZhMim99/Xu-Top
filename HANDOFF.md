@@ -144,3 +144,13 @@
 - 遗留：① 服务端重启/重连后头 1-2 次下载偏慢（6-9MB/s 爬坡）——warm-up 探针方案备用，用户实测反馈后再决定；② 基线偶发坏轮（~1/3，疑似累计性限流）仍未解，稳定性诊断待 bad-round 复现时开 XU_AUTO_DEBUG 抓机理。
 - GitHub 凭证弹窗修复：两仓（Xu-One、Xu-Top）现均配置 `credential.helper = store --file=C:/Users/Administrator/.config/xuone-git-credentials`（优先于系统级 GCM manager），`push --dry-run` 双仓静默通过，不再弹选择框；Xu-One 分支补了 upstream 跟踪。
 - 本轮无代码改动；`THIRD_PARTY_NOTICES.md` 无变化。
+
+## 2026-07-26 第 7 轮：down_mbps 230→300 试验失败即回滚——YouTube seek 峰值差距 = 定速档天花板 vs ENA 墙，二者不可兼得
+
+- 背景：用户 YouTube stats for nerds 实测——拖动 seek 时 UDP 峰值 ~218K Kbps、TCP ~313K。诊断：UDP 的 ~22 万上限正是 `down_mbps: 230` 定速档的天花板（TCP 侧是 brutal 300 + auto_tune，无此钉死）。
+- 试验：AWS `down_mbps: 230→300`（备份 server.yaml.bak-rate230-r6）→ proof.ovh 三连 **3.5 / 3.7 / 4.3 MB/s 全崩**——与第 4 轮 A+B、第 5 轮 burst 桶同签名。线上码率 ≥~240Mbps 持续即撞 AWS ENA 突发额度墙（第 1 轮已定位），300 档必崩。
+- 回滚：恢复 230 → 重启后第一发 5.0（突发额度被打光的余波），冷却 45s 后三连 **17.6 / 18.4 / 18.8** 恢复正常。
+- 结论：在本实例（突发型 t 系）上"UDP 达到 TCP 的 seek 峰值（≥300Mbps）"**物理不可达**——不是配置或算法问题，是实例网络额度墙 + 线路对持续 UDP 的 QoS。三次独立实验（A+B、burst 桶、rate300）一致。真正解法只有换非突发型/固定带宽实例（需用户决策，有成本）。
+- 体感备注：用户两张 nerds 截图里 UDP 的 buffer health 25.6s（vs TCP 17.7s）、掉帧 0/2132——缓冲和流畅度并不差，差距集中在 seek 瞬间峰值。
+- 现状：AWS = rate@230（active，健康），本机 = up_mbps 20 + udpfec，10808/1081 正常。
+- 本轮无代码改动；`THIRD_PARTY_NOTICES.md` 无变化。
