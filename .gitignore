@@ -11,3 +11,7 @@ faketcp_windows.go
 *.zip
 *.docx
 *.exe
+
+# 发布产物（已发 GitHub Release v1.0.0 资产）与本机备份，不入库
+release-dist/
+backups/

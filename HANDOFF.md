@@ -112,7 +112,7 @@
 - 备选 4K 测试视频（经隧道搜得，标题含 4K，运行时未逐一验证 2160p）：aqK/Big Buck Bunny 类搜索结果 videoId 如 `aqK...`（见会话记录），用户可自选常用 4K 源。
 - 本轮无代码改动；`THIRD_PARTY_NOTICES.md` 无变化。
 
-## 2026-07-26 第 4 轮：A+B 实测失败并回滚——上限不是可以直接抬的
+## 2026-12-25 第 4 轮：A+B 实测失败并回滚——上限不是可以直接抬的
 
 - 改动（Xu-One `5d27881`，已部署）：rate_cc 自适应档 A=cap 30→36MB/s、B=起步 8→16MB/s + up 1.15→1.25。动机：YouTube 4K 截图 UDP 235 vs TCP 301Mbps。
 - 实测（proof.ovh 100MB，debug 关）：4 轮全崩——3.5（29.9s）/ 7.0 / 7.2 / 7.0 MB/s，对比基线 ~19.5。
@@ -121,7 +121,7 @@
 - 下一步候选（待用户选）：A) 临时开 XU_AUTO_DEBUG 重跑一次 A+B 抓崩溃机理日志（bps 曲线/unstuck 事件）再对症设计；B) 设计"突发容忍 pacer"（token bucket 允许短时超 cap，匹配 YouTube 阵发段下载而不持续超限）；C) 接受现状——UDP 4K 掉帧 0/2011 优于 TCP 1/1693，缓冲相当，体感已追平。
 - 注意：debug 日志开销 -30% 吞吐（第 3 轮结论），诊断轮数据不能当性能基线。
 
-## 2026-07-26 第 5 轮：burst 头room 实验失败——"抬高峰值速度"路线判死
+## 2026-12-25 第 5 轮：burst 头room 实验失败——"抬高峰值速度"路线判死
 
 - 用户诉求：YouTube 拖动时要 TCP 那样的峰值速度（UDP 235 vs TCP 301Mbps）。
 - 实验 C（stash 未合并，`git stash` "burst-token-bucket-experiment"）：token bucket 容量 4ms→0.5s 突发头room（峰值可超 cap，稳态不变）。部署 md5 8c3210f3…。
@@ -131,7 +131,7 @@
 - 遗留真问题：基线也 ~1/3 坏轮（4.9MB/s），且坏轮频率随时间上升（今天 6/6 好 → 1/3 → 更频繁），疑似累计性限流（ISP UDP QoS 或 ENA 额度）。坏轮对拖动体验的伤害大于 235 vs 301 的峰值差。
 - 下一步候选：① 开 XU_AUTO_DEBUG 抓一个坏轮的机理日志（是 stall/看门狗/被限速），对症修稳定性；② 接受现状（UDP 4K 体感已接近 TCP、掉帧更少）。
 
-## 2026-07-26 第 6 轮：rate@230 定速档落地双端（FEC 2% 已在 HEAD），实测 18-19MB/s ≈ TCP
+## 2026-12-25 第 6 轮：rate@230 定速档落地双端（FEC 2% 已在 HEAD），实测 18-19MB/s ≈ TCP
 
 - 背景：另一会话报告"FEC parity 目标 0.5%→2% + down_mbps 230 定速，UDP 稳定 18-19MB/s 与 TCP 持平"。核实：commit `c569677` 实际**存在**于 Xu-One 仓库且是 HEAD `62f5bc3` 的祖先（此前一次核查误报不存在，可能是当时 fetch 滞后）；FEC 2% 改动已在基线二进制里（AWS md5 663d2930… 即 62f5bc3 构建）。缺的是**配置**：AWS `down_mbps` 与本机 `up_mbps` 都还是 0。
 - 操作：
@@ -145,7 +145,7 @@
 - GitHub 凭证弹窗修复：两仓（Xu-One、Xu-Top）现均配置 `credential.helper = store --file=C:/Users/Administrator/.config/xuone-git-credentials`（优先于系统级 GCM manager），`push --dry-run` 双仓静默通过，不再弹选择框；Xu-One 分支补了 upstream 跟踪。
 - 本轮无代码改动；`THIRD_PARTY_NOTICES.md` 无变化。
 
-## 2026-07-26 第 7 轮：down_mbps 230→300 试验失败即回滚——YouTube seek 峰值差距 = 定速档天花板 vs ENA 墙，二者不可兼得
+## 2026-12-25 第 7 轮：down_mbps 230→300 试验失败即回滚——YouTube seek 峰值差距 = 定速档天花板 vs ENA 墙，二者不可兼得
 
 - 背景：用户 YouTube stats for nerds 实测——拖动 seek 时 UDP 峰值 ~218K Kbps、TCP ~313K。诊断：UDP 的 ~22 万上限正是 `down_mbps: 230` 定速档的天花板（TCP 侧是 brutal 300 + auto_tune，无此钉死）。
 - 试验：AWS `down_mbps: 230→300`（备份 server.yaml.bak-rate230-r6）→ proof.ovh 三连 **3.5 / 3.7 / 4.3 MB/s 全崩**——与第 4 轮 A+B、第 5 轮 burst 桶同签名。线上码率 ≥~240Mbps 持续即撞 AWS ENA 突发额度墙（第 1 轮已定位），300 档必崩。
@@ -155,14 +155,14 @@
 - 现状：AWS = rate@230（active，健康），本机 = up_mbps 20 + udpfec，10808/1081 正常。
 - 本轮无代码改动；`THIRD_PARTY_NOTICES.md` 无变化。
 
-## 2026-07-26 第 8 轮：用户拍板"接受现状"——UDP 性能工作收尾归档
+## 2026-12-25 第 8 轮：用户拍板"接受现状"——UDP 性能工作收尾归档
 
 - 决策：用户确认接受 UDP 现状（seek 峰值差距 = 实例 ENA 额度墙，换实例未采用；流畅度/缓冲 UDP 不劣于 TCP）。
 - 文档更新：`docs/HANDOFF-UDP.md` 同步到实际状态——服务端 `down_mbps: 230`、客户端 `up_mbps: 20`，新增"最终决策"段（含遗留清单：坏轮冷却恢复、重启爬坡、≥260 必崩的档位红线），原"建议下一步"改为历史存档。
 - 双端运行状态：AWS rate@230 active（备份链完整），本机 XuOneUdpClient 10808 正常，TCP 1081 正常，FlClash 7890 在跑。
 - 本轮无代码改动、无线上变更；`THIRD_PARTY_NOTICES.md` 无变化。
 
-## 2026-07-26 第 9 轮：定速档逐档试探——250 为最高可用值（用户要求"能再快点就再快点"）
+## 2026-12-25 第 9 轮：定速档逐档试探——250 为最高可用值（用户要求"能再快点就再快点"）
 
 - 方法：AWS `down_mbps` 逐档上调，每档 5 连 proof.ovh 100MB（间隔 15s），崩则回退。
 - 结果：
@@ -173,9 +173,59 @@
 - YouTube seek 峰值预期：250 档对应 ~25 万 Kb/s，比 230 档（~22 万）略升，但距 TCP 31 万仍有物理差距（见第 7 轮结论）。
 - 本轮无代码改动；`docs/HANDOFF-UDP.md` 配置与红线已同步；`THIRD_PARTY_NOTICES.md` 无变化。
 
-## 2026-07-26 第 10 轮：全量发布——项目代码快照入库 + GitHub Release v1.0.0（用户要求"全更新，包括 Releases"）
+## 2026-12-25 第 10 轮：全量发布——项目代码快照入库 + GitHub Release v1.0.0（用户要求"全更新，包括 Releases"）
 
 - `xu-one-code/`：Xu-One @ `62f5bc3` 完整代码快照入库 Xu-Top（337 文件，97346 行；dist/二进制按 .gitignore 排除），README 增加目录说明；权威开发仓库仍是 github.com/ZhMim99/Xu-One。
 - Release：Xu-Top 仓库打 tag `v1.0.0` 并发布，附 4 个从 62f5bc3 全新构建的二进制（xu / xuone-client × windows / linux，MD5 见 release notes）。
 - 构建校验：xu-linux-amd64 MD5 318E691A…（与 AWS 在跑的 663d2930… 不同源——AWS 为更早一次构建，功能同源 62f5bc3；下次部署可用新构建对齐）。
 - 提交：Xu-Top `72b34e8`（快照）+ tag v1.0.0 已推送；本轮无代码改动。
+
+## 2026-12-25 会话交接摘要（第 10 轮结束 · 项目收尾）
+
+### 任务目标与最终结论
+- 目标：改进 Xu-One UDP 链路（xu，本地 10808）的吞吐/稳定性，使 YouTube 4K 真实体感对标 TCP 主链路（1081）。
+- **最终结论（已收尾）**：用户拍板**接受现状**。UDP 定速 ``down_mbps: 250`` 为本机最高可用档（红线 ≥260 必崩）；seek 峰值差距（UDP ~218Mbps vs TCP ~313Mbps）根因 = AWS ENA 突发带宽额度墙，三次独立实验（第 4/7/9 轮）证实抬档不可行，**换固定带宽实例是唯一提速途径（涉及费用，用户未采用）**。项目已全量发布：Xu-Top 仓库含完整代码快照 + GitHub Release v1.0.0。
+
+### 环境与路径（以 git 为准）
+- 文档/收尾仓：``E:\ai\Xu-Top``（remote github = github.com/ZhMim99/Xu-Top），分支 main；tag ``v1.0.0``；含 ``xu-one-code/`` 全量代码快照（对应 Xu-One @ ``62f5bc3``）。
+- 权威代码仓：``E:\ai\Xu-Top\Xu-One``，分支 ``port-kcp-over-tcp``，HEAD ``62f5bc3``；远端 main 与 port-kcp-over-tcp 均为 ``62f5bc3``（已核实一致）；tags 至 v0.7.3。
+- 文档仓第二工作副本：``E:\ai\Xu-Top\Xu-One-v030``（已 gitignore，仅本地）。
+- AWS 最终配置：服务端 ``down_mbps: 250``（server.yaml），备份 ``/etc/xu/server.yaml.bak-*``（AWS 上）；在跑二进制 md5 ``663d2930…``（62f5bc3 同源早期构建；Release 新构建 md5 ``318E691A…``，下次部署可对齐）。
+- 客户端最终配置：``up_mbps: 20`` + ``down_mbps: 250``（本机 xu 配置），旧配置备份在客户端配置目录 ``*.bak``。
+- SSH 走 ``%TEMP%\xu-ssh\`` 下 askpass/known_hosts 封装（``scripts`` 目录有部署脚本）；**任何会话不得打印/粘贴 PSK、密码、token**。
+
+### 已完成（第 3–10 轮要点，均可 git log 核实）
+- 第 3 轮（``6390439``）：复测通过，双端更新至 ``7ca1c4d``；发现 debug 日志开销 −30%；1081 端口修复。验证：测速 + YouTube 体感（移交用户）。
+- 第 4 轮（``ecec1a8``）：A+B pacing 实测失败回滚——上限不是可以直接抬的。验证：回滚后测速回到基线。
+- 第 5 轮（``0c6b73d``）：burst 头 room 实验失败，抬峰值路线判死，基线恢复（服务端二进制 md5 ``663d2930…``）。
+- 第 6 轮（``60c4e33``）：rate@230 双端落地（AWS down 230 / 本机 up 20），实测 UDP 17.4–19.0 ≈ TCP；外部转述的 ``c569677`` 核实存在于 Xu-One；GitHub 凭证弹窗修复（两仓 credential.helper=store，push 静默验证）。
+- 第 7 轮（``d735395``）：down_mbps 300 试验即崩即回滚；用户 nerds 截图定位 seek 差距 = ENA 额度墙；用户拍板接受现状。验证：230 回滚后三连测 17.6–18.8。
+- 第 8 轮（``2e17093``）：HANDOFF-UDP.md 同步实际配置 + 最终决策段归档。
+- 第 9 轮（``dad772e``）：逐档试探落定 **250**（五连+三连全好，均值 ~19.6；260 五连全崩 4–9MB/s），红线 ≥260 写入文档。验证：回滚 250 后三连 19.3–20.0。
+- 第 10 轮（``72b34e8`` + ``7c04eeb``，tag ``v1.0.0``）：``xu-one-code/`` 全量快照入库（337 文件）+ GitHub Release v1.0.0（xu/xuone-client × win/linux 四资产，MD5 表在 release notes）。验证：``git ls-remote`` + releases 页面。
+
+### 关键决策与约束（继续有效）
+- 已否决方案：A+B pacing、burst 头 room 抬峰、down_mbps ≥260（含 300）、debug 日志常态化（−30% 吞吐）。
+- 红线：定速档 **≥260 必崩**；250 是当前实例实用上限。
+- 不能动：TCP 主链路（1081）、SGLite、端口/防火墙、PSK。
+- 动前必须问用户：换实例（费用）、改端口/防火墙/其它协议、发新 Release、改测速源（proof.ovh 有限流，冷却或换源需问）。
+- 提交纪律：代码只提交/推送 ``E:\ai\Xu-Top\Xu-One``；``xu-one-code/`` 是发布快照**不要当代码改**；每轮改动更新 HANDOFF.md（+涉代码时 THIRD_PARTY_NOTICES.md）并 commit+push。
+
+### 遗留与挂起
+- **坏轮 ~1/3**：疑似线路累计性限流，表现为一轮测速突然 4–9MB/s；冷却 30–60s 即恢复。未做根因抓包（需开着 XU_AUTO_DEBUG 抓，代价 −30% 吞吐，仅诊断窗口可用）。
+- **重启后爬坡**：连接建立头几秒偏慢（warm-up 速率探针方案已记录未实现）；日常长连不受影响。
+- **提速需换固定带宽实例**：唯一根治 seek 差距的途径，涉及费用，等用户决定。
+
+### 已知坑
+- ``E:\ai\Xu-Top`` 下 ``release-dist/``（发布二进制+notes，已作为 GitHub Release v1.0.0 资产发布）与 ``backups/``（本机二进制备份）为未跟踪目录，现已在 ``.gitignore`` 显式忽略——**勿误提交、勿删除**（灾难恢复用）。
+- 本机 exec 工具必须显式传 ``shell: "powershell"``，否则报假的参数解析错误。
+- 涉及凭据/ token 文件名的命令会被安全层拒绝；一律走 ``%TEMP%\xu-ssh\`` 封装脚本，不要 cat token 文件。
+- proof.ovh 测速源有限流，连续压测会失真——冷却或先问用户换源。
+- AWS 服务器 journal 时间是 UTC；对比本地时间记得 +8。
+- ``c569677``（外部转述 commit）确实存在于 Xu-One 历史，勿再误报"不存在"。
+
+### 可选后续
+- 无（任务已收尾）。若未来重启 UDP 线：① 换固定带宽实例后重探 ≥260 档位；② 可实现 warm-up 速率探针消掉重启爬坡；③ 坏轮可在诊断窗口开 XU_AUTO_DEBUG 抓机理。
+
+### 给下一个会话的第一句话
+> 本任务是 Xu-One UDP 性能改进的收尾归档（见 HANDOFF.md 末尾"会话交接摘要（第 10 轮结束）"）：任务已完成，除非用户提出排障或换实例后重启提速，否则不要改动任何配置；动手前先双仓 ``git status``/``git log`` 核实现状，红线 down_mbps ≥260 必崩。
