@@ -34,3 +34,26 @@
   2. 是否给 CC 加"解卡"（>500ms 无新 ACK 硬重置 cwnd/PTO，限速惩罚期内低码率探测而非冻结 8s）——可做，属 xu 代码改动；
   3. 是否换固定带宽实例型号（有费用，需用户在 AWS 控制台操作/确认；本机 IMDS 被禁无法查型号）。
 - 本轮无代码改动；`THIRD_PARTY_NOTICES.md` 无变化。
+
+## 2026-12-25 第 2 轮：解卡看门狗落地（用户选方案 2）+ 16 轮压测验证
+
+- 决策：用户对第 1 轮待决策项回复"2" → 给 CC 加解卡机制。
+- 代码（工作副本 `E:\ai\Xu-Top\Xu-One`，分支 `port-kcp-over-tcp`）：`xu/internal/transport/rate_cc.go` +61 行，commit `7ca1c4d`：
+  - 触发：持续发送且 inflight ≥ maxDatagramSize 且 >500ms 无新 ACK（每 500ms 至多重置一次）；
+  - 动作：清 pacing 桶 + 放行 8 个 cwnd 外探测包；ACK 一恢复（OnPacketAcked）即回正常 cwnd/pacing，不改 bps，速率回收交给既有 AIMD，误触发代价仅探测包；
+  - `XU_AUTO_DEBUG` 下打印 `xu rate[unstuck]`。
+- 部署：本地构建 linux/amd64 → AWS `/usr/local/bin/xu`（md5 与本地一致）→ 重启 `xu.service`。未动端口/防火墙/TCP 主链路/SGLite/Release。
+- 验证（proof.ovh 100MB 单流连续两批共 16 轮，https 需 `-L`，http 已 301）：
+  - 正常轮稳态 ~20MB/s（5.2–5.5s/100MB），服务端 dbg 稳态 delivered=30MB/s 档、loss 0；
+  - 2 次轻微卡顿（03:24:48、03:26:02 UTC）：srtt 仅涨到 ~1s、loss 10–32%，AIMD 自动 30→15.66MB/s 降速，~5–8s 自愈；看门狗**未误触发**（轻微卡顿期间 ACK 未完全断流，未到 500ms 阈值，符合保守设计）；
+  - 完整假死（8–10s、srtt→8.9s）本轮 16 次未复现（历史概率 3/16，样本不足），未捕获到 unstuck 实际触发；看门狗定位为"完全 ACK 断流"场景的兜底；
+  - 第 9–10 轮源站返回 429（proof.ovh 限流，经隧道正常回传，链路本身无恙），后续测速需等冷却或换源（换源需问用户）。
+- 补丁二（冻结钳制）**决定不做**：看门狗已覆盖完整冻结，轻微卡顿由 AIMD  graceful 处理，避免双机制叠加。
+- 复原：`XU_AUTO_DEBUG` 已 unset 并重启 xu（服务 active、进程环境确认无该变量）。
+- `THIRD_PARTY_NOTICES.md`：无新依赖，无变化。
+- 提交：Xu-One `7ca1c4d` 已推送 github（`port-kcp-over-tcp` 新分支 + `main` 快进 a97e41d..7ca1c4d）；本仓库随本条 commit 推送 main。
+- 遗留/下一步：
+  1. 等源站 429 冷却后复测，或经用户同意换大文件测速源；
+  2. 线上观察 `xu rate[unstuck]` 实际触发记录（可临时开 XU_AUTO_DEBUG 收集）；
+  3. YouTube 4K 真实体感若仍不及 TCP：对比 bps 上限 26/28/30 或 `transport: quic` 对照组；
+  4. AWS 实例 ENA 突发额度仍是硬墙（第 1 轮结论），不建议长期持续 ≥30MB/s。
