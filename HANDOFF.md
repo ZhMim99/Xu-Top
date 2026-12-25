@@ -111,3 +111,12 @@
 - YouTube 4K 体感对比（TODO 3）：用户决定亲自实测，本会话不做浏览器自动化。双端已就绪：UDP 10808（新客户端）与 TCP 1081（已修复启动）均可用，FlClash 7890 在跑。
 - 备选 4K 测试视频（经隧道搜得，标题含 4K，运行时未逐一验证 2160p）：aqK/Big Buck Bunny 类搜索结果 videoId 如 `aqK...`（见会话记录），用户可自选常用 4K 源。
 - 本轮无代码改动；`THIRD_PARTY_NOTICES.md` 无变化。
+
+## 2026-07-26 第 4 轮：A+B 实测失败并回滚——上限不是可以直接抬的
+
+- 改动（Xu-One `5d27881`，已部署）：rate_cc 自适应档 A=cap 30→36MB/s、B=起步 8→16MB/s + up 1.15→1.25。动机：YouTube 4K 截图 UDP 235 vs TCP 301Mbps。
+- 实测（proof.ovh 100MB，debug 关）：4 轮全崩——3.5（29.9s）/ 7.0 / 7.2 / 7.0 MB/s，对比基线 ~19.5。
+- 回滚（Xu-One `62f5bc3`，分支+main 已推，AWS 已部署 md5 663d2930…，旧二进制备份 /usr/local/bin/xu.bak-7ca1c4d 仍为 A+B 版可对照）：复测 16.5 / 19.8 / 7.0 MB/s——基线恢复，但第 3 轮仍出 7.0，说明基线下也偶发坏轮（源站/ENA/线路波动），A+B 是"全崩"的主因但非唯一变量。
+- 结论：① 抬 cap 到 36 会更深撞 AWS ENA 额度墙/线路 UDP 限制，pacing 越 aggressive  stall 循环越重，看门狗兜不住持续态；② "UDP 比 TCP 慢 22%"不能靠直接对齐 cap 解决；③ 当前已知良好配置 = 7ca1c4d 参数（cap 30、起步 8、up 1.15）。
+- 下一步候选（待用户选）：A) 临时开 XU_AUTO_DEBUG 重跑一次 A+B 抓崩溃机理日志（bps 曲线/unstuck 事件）再对症设计；B) 设计"突发容忍 pacer"（token bucket 允许短时超 cap，匹配 YouTube 阵发段下载而不持续超限）；C) 接受现状——UDP 4K 掉帧 0/2011 优于 TCP 1/1693，缓冲相当，体感已追平。
+- 注意：debug 日志开销 -30% 吞吐（第 3 轮结论），诊断轮数据不能当性能基线。
