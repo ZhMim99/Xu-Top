@@ -229,3 +229,18 @@
 
 ### 给下一个会话的第一句话
 > 本任务是 Xu-One UDP 性能改进的收尾归档（见 HANDOFF.md 末尾"会话交接摘要（第 10 轮结束）"）：任务已完成，除非用户提出排障或换实例后重启提速，否则不要改动任何配置；动手前先双仓 ``git status``/``git log`` 核实现状，红线 down_mbps ≥260 必崩。
+
+## 2026-12-25 第 11 轮：换实例路线预核实——一键脚本可用性确认 + SGLite 出口排除
+
+- 背景：用户希望 YouTube 4K seek 峰值真实达到 TCP 水平（~31 万 Kb/s）。当前突发型实例物理不可达（第 7/9 轮已证），唯一路径 = 换固定带宽实例后重探 ≥260 档位 + warm-up 探针。本轮为换实例做预核实，**无任何线上变更**。
+- SGLite 出口排除（用户确认）：该线路为高延迟高丢包线路，不适合作 4K 出口，不再考虑部署 xu 服务端。
+- 一键安装脚本可用性核实（全部只读）：
+  - `scripts/onekey-server.sh`（Xu-One main，raw CDN）HTTP 200 可达；为双协议一键装（TCP 4000 xuone-server + UDP 4433 xu server），自动生成 PSK/systemd/防火墙并打印 Windows 客户端 BUNDLE。
+  - 最新 Release v0.7.3 资产齐全：`xuone-server-linux-amd64` 与 `xu-linux-amd64.zip`（修改版 xu fork 构建，含 rate CC）均存在（302→CDN 验证）；v0.7.3 tag（b2147f8）含 `rate_cc.go`、2×minRTT 修复、1400B udpfec 包，与 HANDOFF 记录一致。
+  - 客户端 `onekey-windows.bat`/`onekey-windows.ps1` 仍在 main，可用。
+- 换实例时的已知注意点：
+  1. 脚本生成的 `/etc/xu/server.yaml` 默认 `cc: rate` + `down_mbps: 0`（自适应档，上限 30MB/s≈240Mbps），**无 rate 档 down_mbps 环境变量覆盖**——新实例装完需手改 server.yaml 再从 260/300/350 起重探档位；
+  2. 升级模式保留现有 server.yaml（不动 PSK/端口），仅全新安装生成新配置；
+  3. 本机 IMDS 读不到 AWS 机型（元数据不可达），机型信息以 AWS 控制台为准。
+- 结论：换新实例后 `curl -fsSL .../onekey-server.sh | sudo bash` 一条命令即可重建双协议服务端，脚本链路健康。等用户决策实例（类型/预算）后执行部署 + 档位重探 + warm-up 探针。
+- 本轮无代码改动、无线上变更；`THIRD_PARTY_NOTICES.md` 无变化。
